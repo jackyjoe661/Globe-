@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🌎Globe</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 12px; background: #f5f5f5; }
+    .box { background: #fff; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+    button { padding: 10px 16px; font-size: 15px; cursor: pointer; }
+    input { width: 100%; padding: 8px; margin-top: 8px; box-sizing: border-box; }
+    #map { height: 65vh; width: 100%; border-radius: 8px; }
+    .info { margin-top: 8px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div><b>🌎Globe — 1. Map par click karke apni set location chunein</b></div>
+    <div class="info" id="targetText">Target: Not set</div>
+    <button id="genBtn">Generate Link</button>
+    <input type="text" id="linkOut" readonly placeholder="Generated link yahan aayega" />
+    <div class="info" id="childText">Child location: Waiting...</div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCk3JMP-Qefjq9n0zUbmbD3EUBuV9vIbLE",
+      authDomain: "chatting-63dc5.firebaseapp.com",
+      databaseURL: "https://chatting-63dc5-default-rtdb.firebaseio.com",
+      projectId: "chatting-63dc5",
+      storageBucket: "chatting-63dc5.firebasestorage.app",
+      messagingSenderId: "617324902409",
+      appId: "1:617324902409:web:eb554adad730164ad3e0d8",
+      measurementId: "G-6615LG9FBZ"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const map = L.map("map").setView([25.5941, 85.1376], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    let targetLatLng = null;
+    let targetMarker = null;
+    let childMarker = null;
+    let lineLayer = null;
+    let activeId = null;
+
+    map.on("click", (e) => {
+      targetLatLng = { lat: e.latlng.lat, lng: e.latlng.lng };
+      if (!targetMarker) {
+        targetMarker = L.marker([targetLatLng.lat, targetLatLng.lng]).addTo(map).bindPopup("Set Location");
+      } else {
+        targetMarker.setLatLng([targetLatLng.lat, targetLatLng.lng]);
+      }
+      document.getElementById("targetText").innerText =
+        `Target: ${targetLatLng.lat.toFixed(5)}, ${targetLatLng.lng.toFixed(5)}`;
+
+      if (activeId) {
+        db.ref("sessions/" + activeId + "/target").set(targetLatLng);
+      }
+    });
+
+    function getDistanceMeters(a, b) {
+      return map.distance([a.lat, a.lng], [b.lat, b.lng]);
+    }
+
+    function redrawLine(childLatLng) {
+      if (!targetLatLng || !childLatLng) return;
+      const coords = [
+        [childLatLng.lat, childLatLng.lng],
+        [targetLatLng.lat, targetLatLng.lng]
+      ];
+      if (!lineLayer) {
+        lineLayer = L.polyline(coords, { color: "blue", weight: 4 }).addTo(map);
+      } else {
+        lineLayer.setLatLngs(coords);
+      }
+      const dist = getDistanceMeters(childLatLng, targetLatLng);
+      const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)} m`;
+      document.getElementById("childText").innerText =
+        `Child: ${childLatLng.lat.toFixed(5)}, ${childLatLng.lng.toFixed(5)} | Distance: ${distLabel}`;
+    }
+
+    document.getElementById("genBtn").addEventListener("click", () => {
+      if (!targetLatLng) {
+        alert("Pehle map par click karke location set karein.");
+        return;
+      }
+      activeId = Math.random().toString(36).substring(2, 9);
+      db.ref("sessions/" + activeId).set({
+        target: targetLatLng,
+        child: null
+      });
+
+      const baseUrl = window.location.href.replace(/index\.html(\?.*)?$/, "");
+      const cleanBase = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+      const shareUrl = `${cleanBase}track.html?id=${activeId}`;
+      document.getElementById("linkOut").value = shareUrl;
+
+      db.ref("sessions/" + activeId + "/child").on("value", (snap) => {
+        const c = snap.val();
+        if (!c) return;
+        if (!childMarker) {
+          childMarker = L.circleMarker([c.lat, c.lng], { radius: 9, color: "red", fillColor: "red", fillOpacity: 0.9 })
+            .addTo(map)
+            .bindPopup("Child");
+        } else {
+          childMarker.setLatLng([c.lat, c.lng]);
+        }
+        redrawLine(c);
+      });
+    });
+  </script>
+</body>
+</html>
